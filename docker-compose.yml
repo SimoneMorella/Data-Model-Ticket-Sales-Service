@@ -1,0 +1,22 @@
+# Runs Postgres in an isolated container. Start with `npm run db:up`.
+# Data lives in the named volume, so it survives `docker compose down`
+# (use `docker compose down -v` to wipe it completely).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tickets
+      POSTGRES_PASSWORD: tickets
+      POSTGRES_DB: tickets
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tickets"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:
