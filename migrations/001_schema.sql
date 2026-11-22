@@ -1,5 +1,5 @@
 -- =============================================================================
--- STEP 1 - DESIGN THE SCHEMA                                     [YOUR TURN]
+-- STEP 1 - DESIGN THE SCHEMA                                    [YOUR TURN]
 -- =============================================================================
 -- A schema is the set of tables, columns, types and rules of your database.
 -- It is the hardest thing to change later (everything depends on it and the
