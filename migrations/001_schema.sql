@@ -85,4 +85,44 @@
 --
 -- Write your SQL below this line.
 -- =============================================================================
+CREATE TABLE customers (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email text NOT NULL UNIQUE,
+    name text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
 
+CREATE TABLE events (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE,
+    venue text NOT NULL,
+    starts_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TYPE seat_status AS ENUM ('free', 'reserved');
+
+CREATE TABLE seats (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id integer NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    section text NOT NULL,
+    row_label text NOT NULL,
+    seat_number integer NOT NULL,
+    price_cents integer NOT NULL CHECK (price_cents >= 0),
+    status seat_status NOT NULL DEFAULT 'free',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (event_id, section, row_label, seat_number)
+);
+
+CREATE INDEX seats_event_status_idx ON seats (event_id, status);
+
+CREATE TYPE order_status AS ENUM('pending', 'paid', 'cancelled');
+
+CREATE TABLE orders (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id integer NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+    seat_id integer NOT NULL UNIQUE REFERENCES seats(id) ON DELETE RESTRICT,
+    price_cents integer NOT NULL CHECK (price_cents >= 0),
+    status order_status NOT NULL DEFAULT 'pending',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
