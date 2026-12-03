@@ -42,8 +42,52 @@
 import { pool } from "./db.js";
 
 async function seed() {
-  // TODO(step 2): implement the seed described above.
-  throw new Error("Step 2 not implemented yet: see the comments in src/seed.ts");
+  // A dedicated connection, so BEGIN/COMMIT apply to every statement below.
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    // Empty everything so the seed can be re-run. RESTART IDENTITY makes ids start at 1 again.
+    await client.query("TRUNCATE orders, seats, events, customers RESTART IDENTITY CASCADE");
+
+    // TODO(step 2a): insert 3 customers (email, name).
+      await client.query("INSERT INTO customers (email, name) VALUES ($1, $2), ($3, $4), ($5, $6)", [
+          "nicole@example.com", "Nicole",
+          "simon@example.com", "Simon",
+          "alex@example.com", "Alex"
+      ])
+    // TODO(step 2b): insert 6 events (name, venue, starts_at).
+      await client.query(`
+      INSERT INTO events (name, venue, starts_at)
+      SELECT 'Event ' || n,
+             'Venue ' || n,
+             now() + (n * interval '1 month 1 day')
+      FROM generate_series(1, 6) AS n`);
+
+    // TODO(step 2c): insert the seats with generate_series.
+      await client.query(`
+      INSERT INTO seats (event_id, section, row_label, seat_number, price_cents)
+      SELECT e.id,
+             s.section,
+             chr(96 + r.row_label_num) AS row_label,
+             n.num AS seat_number,
+             CASE WHEN s.section = 'A' THEN 5000
+             WHEN s.section = 'B' THEN 4000
+             ELSE 3000 END AS price_cents
+    FROM events e,
+      unnest(ARRAY['A','B','C','D', 'E', 'F', 'G', 'H']) AS s(section),
+      generate_series(1, 10) AS r(row_label_num),
+      generate_series(1, 25) AS n(num)
+      `);
+
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 seed()
