@@ -51,8 +51,25 @@ import { pool } from "../db.js";
 export async function freeSeatsRoute(app: FastifyInstance) {
   app.get<{ Params: { eventId: string } }>("/events/:eventId/seats/free", async (request, reply) => {
     // TODO(step 3): implement following the comments above.
-    void pool;
-    void request;
-    return reply.code(501).send({ error: "Step 3 not implemented yet" });
+    const eventId = Number(request.params.eventId);
+    if (!Number.isInteger(eventId) || eventId <= 0) {
+      return reply.code(400).send({ error: "invalid event id" });
+    }
+
+    const eventExists = await pool.query("SELECT 1 FROM events WHERE id = $1", [eventId]);
+    if (eventExists.rowCount === 0) {
+      return reply.code(404).send({ error: "event not found" });
+    }
+
+    const freeSeats = await pool.query(
+        `SELECT id, section, row_label, seat_number, price_cents
+        FROM seats
+         WHERE event_id = $1 AND status = 'free'
+         ORDER BY section, row_label, seat_number`,
+        [eventId]
+    );
+
+    return { seats: freeSeats.rows };
+
   });
 }
