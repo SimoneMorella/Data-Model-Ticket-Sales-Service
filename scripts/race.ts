@@ -11,7 +11,7 @@
 //  1. Find a free seat: GET /events/1/seats/free and take seats[0].id
 //     (use the built-in global `fetch`, available in Node 22).
 //  2. Fire N requests (e.g. 20) AT THE SAME TIME to
-//     POST /events/1/seats/<seatId>/reserve with { customerId: 1 }.
+//     POST /orders with { seatId: <seatId>, customerId: 1 }.
 //     "At the same time" means starting them all BEFORE awaiting any:
 //         const requests = Array.from({ length: N }, () => fetch(...));
 //         const responses = await Promise.all(requests);
@@ -29,10 +29,10 @@
 // OPTIONAL: accept the base URL / event id from argv so the script is reusable.
 //
 // ALSO USEFUL FOR THE README: a pure-shell version using curl, e.g.
-//   curl -s -X POST localhost:3000/events/1/seats/42/reserve \
-//        -H 'content-type: application/json' -d '{"customerId":1}' &
-//   curl -s -X POST localhost:3000/events/1/seats/42/reserve \
-//        -H 'content-type: application/json' -d '{"customerId":1}' &
+//   curl -s -X POST localhost:3000/orders \
+//        -H 'content-type: application/json' -d '{"seatId":42,"customerId":1}' &
+//   curl -s -X POST localhost:3000/orders \
+//        -H 'content-type: application/json' -d '{"seatId":42,"customerId":1}' &
 //   wait
 // (the trailing & runs both in the background so they start together).
 // =============================================================================
