@@ -1,13 +1,18 @@
 // =============================================================================
 // STEP 4 - RESERVE A SPECIFIC SEAT (THE REAL EXERCISE)           [YOUR TURN]
 // =============================================================================
+// DESIGN NOTE: reserving a seat CREATES AN ORDER, so the URL names the thing
+// being created (a noun: /orders) instead of an action (/seats/42/reserve).
+// The seat id travels in the body. The order is a real resource you can later
+// fetch, pay or cancel, and it matches the orders table (orders.seat_id UNIQUE).
+//
 // CONTRACT (the tests rely on this):
-//   POST /events/:eventId/seats/:seatId/reserve
-//   body: { "customerId": 1 }
+//   POST /orders
+//   body: { "seatId": 42, "customerId": 1 }
 //   201 -> { "order": { "id": ..., "seatId": ..., "customerId": ..., "priceCents": ... } }
 //   409 -> { "error": "seat already taken" }   seat exists but is not free
-//   404 -> seat doesn't exist FOR THAT EVENT, or customer doesn't exist
-//   400 -> ids/body invalid
+//   404 -> seat doesn't exist, or customer doesn't exist
+//   400 -> body invalid (seatId/customerId must be positive integers)
 //   Two concurrent requests for the same seat: EXACTLY ONE gets 201,
 //   the other gets 409. Never two 201s.
 //
@@ -79,12 +84,56 @@ import { pool } from "../db.js";
 
 export async function reserveRoute(app: FastifyInstance) {
   app.post<{
-    Params: { eventId: string; seatId: string };
-    Body: { customerId?: number };
-  }>("/events/:eventId/seats/:seatId/reserve", async (request, reply) => {
-    // TODO(step 4): implement following the comments above.
-    void pool;
-    void request;
-    return reply.code(501).send({ error: "Step 4 not implemented yet" });
+    Body: { seatId?: number; customerId?: number };
+  }>("/orders", async (request, reply) => {
+    // 1. Validate the input. `undefined` fails Number.isInteger, so one check covers "missing" too.
+    const { seatId, customerId } = request.body ?? {};
+    if (!Number.isInteger(seatId) || seatId! <= 0 || !Number.isInteger(customerId) || customerId! <= 0) {
+      return reply.code(400).send({ error: "seatId and customerId must be positive integers" });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      // 2. THE RACE GUARD (option a): check and write in ONE statement. Postgres locks the row,
+      //    so a second request waits, re-checks status = 'free', and updates 0 rows.
+      const { rows } = await client.query(
+        "UPDATE seats SET status = 'reserved' WHERE id = $1 AND status = 'free' RETURNING price_cents",
+        [seatId],
+      );
+
+      if (rows.length === 0) {
+        // 0 rows: either the seat doesn't exist (404) or someone else got it (409).
+        await client.query("ROLLBACK");
+        const exists = await client.query("SELECT 1 FROM seats WHERE id = $1", [seatId]);
+        return exists.rowCount === 0
+          ? reply.code(404).send({ error: "seat not found" })
+          : reply.code(409).send({ error: "seat already taken" });
+      }
+
+      // 3. Price at time of sale is copied from the seat. If the customer doesn't exist,
+      //    the foreign key fails (23503) and the whole transaction, including step 2, is undone.
+      const priceCents = rows[0].price_cents;
+      const order = await client.query(
+        "INSERT INTO orders (seat_id, customer_id, price_cents) VALUES ($1, $2, $3) RETURNING id",
+        [seatId, customerId, priceCents],
+      );
+
+      await client.query("COMMIT");
+      return reply.code(201).send({
+        order: { id: order.rows[0].id, seatId, customerId, priceCents },
+      });
+    } catch (err) {
+      await client.query("ROLLBACK");
+      const code = (err as { code?: string }).code;
+      if (code === "23503") return reply.code(404).send({ error: "customer not found" });
+      // Safety net (option c): orders.seat_id is UNIQUE, so a double sale is refused by the DB.
+      if (code === "23505") return reply.code(409).send({ error: "seat already taken" });
+      throw err;
+    } finally {
+      client.release();
+    }
   });
 }
+

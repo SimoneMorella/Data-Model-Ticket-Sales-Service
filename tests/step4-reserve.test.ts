@@ -26,11 +26,11 @@ async function freeSeatId(): Promise<number> {
   return rows[0].id;
 }
 
-const reserve = (seatId: number, ev = eventId) =>
+const reserve = (seatId: number) =>
   app.inject({
     method: "POST",
-    url: `/events/${ev}/seats/${seatId}/reserve`,
-    payload: { customerId },
+    url: "/orders",
+    payload: { seatId, customerId },
   });
 
 describe("step 4: reserve", () => {
@@ -48,9 +48,10 @@ describe("step 4: reserve", () => {
     expect(ids).not.toContain(seatId);
   });
 
-  it("404 when the seat does not belong to that event", async () => {
-    const seatId = await freeSeatId();
-    expect((await reserve(seatId, 999999999)).statusCode).toBe(404);
+  it("404 for an unknown seat, 400 for an invalid body", async () => {
+    expect((await reserve(999999999)).statusCode).toBe(404);
+    const bad = await app.inject({ method: "POST", url: "/orders", payload: { customerId } });
+    expect(bad.statusCode).toBe(400);
   });
 
   it("50 concurrent requests for one seat: exactly one wins", async () => {

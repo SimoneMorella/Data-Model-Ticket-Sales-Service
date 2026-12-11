@@ -30,7 +30,7 @@ npm run typecheck    # should pass
 | 1 | Design the schema (tables, keys, types, constraints) | `migrations/001_schema.sql` | `npm run db:reset && npm run test:step1` |
 | 2 | Seed 10k+ seats across several events | `src/seed.ts` | `npm run seed && npm run test:step2` |
 | 3 | Endpoint: list free seats (+ index) | `src/routes/freeSeats.ts` | `npm run test:step3` |
-| 4 | Endpoint: reserve a seat, race-safe | `src/routes/reserve.ts` | `npm run test:step4` |
+| 4 | Endpoint: reserve a seat via `POST /orders`, race-safe | `src/routes/reserve.ts` | `npm run test:step4` |
 | 5 | Script that demonstrates the race | `scripts/race.ts` | `npm run dev` + `npm run race` |
 | 6 | Document the demo below | `README.md` | commands + real output pasted |
 
