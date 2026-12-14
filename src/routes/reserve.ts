@@ -1,25 +1,21 @@
 // =============================================================================
-// STEP 4 - RESERVE A SPECIFIC SEAT (THE REAL EXERCISE)           [YOUR TURN]
-// =============================================================================
-// DESIGN NOTE: reserving a seat CREATES AN ORDER, so the URL names the thing
-// being created (a noun: /orders) instead of an action (/seats/42/reserve).
-// The seat id travels in the body. The order is a real resource you can later
-// fetch, pay or cancel, and it matches the orders table (orders.seat_id UNIQUE).
+// Reserve a seat. Reserving creates an order, so the URL names the thing being
+// created (a noun: /orders) rather than an action (/seats/42/reserve). The seat
+// id travels in the body. The order is a resource that can later be fetched,
+// paid or cancelled, and it matches the orders table.
 //
-// CONTRACT (the tests rely on this):
 //   POST /orders
 //   body: { "seatId": 42, "customerId": 1 }
 //   201 -> { "order": { "id": ..., "seatId": ..., "customerId": ..., "priceCents": ... } }
 //   409 -> { "error": "seat already taken" }   seat exists but is not free
 //   404 -> seat doesn't exist, or customer doesn't exist
 //   400 -> body invalid (seatId/customerId must be positive integers)
-//   Two concurrent requests for the same seat: EXACTLY ONE gets 201,
-//   the other gets 409. Never two 201s.
 //
-// CHECK:  npm run test:step4   (fires many parallel requests at one seat)
+// Two concurrent requests for the same seat: exactly one gets 201, the other
+// gets 409. Never two 201s.
 //
 // -----------------------------------------------------------------------------
-// WHAT IS A RACE CONDITION? (read this carefully)
+// The race condition this code prevents
 // -----------------------------------------------------------------------------
 // The obvious implementation is "check, then act":
 //     1. SELECT status FROM seats WHERE id = $1        -> 'free'
@@ -27,57 +23,46 @@
 // Requests A and B run on different connections at the same moment:
 //     A: step 1 -> free        B: step 1 -> free      (both see "free"!)
 //     A: step 2 -> sold        B: step 2 -> sold      (double sale)
-// Nothing is wrong in either request alone; the bug is in the GAP between
-// the check and the action. The fix is to make check+act ONE atomic step that
-// the database serialises for you. Three standard ways (you only need one;
-// understand all three):
+// Nothing is wrong in either request alone; the bug is in the gap between the
+// check and the action. The fix is to make check + act one atomic step that the
+// database serialises. Three standard ways:
 //
-//  (a) CONDITIONAL UPDATE - simplest, usually the best
+//  (a) Conditional UPDATE (used here)
 //        UPDATE seats SET status = 'reserved'
-//        WHERE id = $1 AND event_id = $2 AND status = 'free'
-//        RETURNING id, price_cents
-//      The check lives inside the UPDATE. If two requests race, Postgres
-//      locks the row for the first; the second waits, then re-evaluates
-//      `status = 'free'`, finds it false, and updates ZERO rows
-//      (result.rowCount === 0 -> answer 409). Exactly one winner.
+//        WHERE id = $1 AND status = 'free'
+//        RETURNING price_cents
+//      The check lives inside the UPDATE. If two requests race, Postgres locks
+//      the row for the first; the second waits, then re-evaluates
+//      `status = 'free'`, finds it false, and updates zero rows
+//      (rows.length === 0 -> 409). Exactly one winner.
 //
-//  (b) PESSIMISTIC LOCK - SELECT ... FOR UPDATE inside a transaction
+//  (b) Pessimistic lock: SELECT ... FOR UPDATE inside a transaction
 //        BEGIN;
 //        SELECT status FROM seats WHERE id = $1 FOR UPDATE;   -- others WAIT here
 //        -- if status isn't 'free': ROLLBACK, 409
 //        UPDATE ...; INSERT INTO orders ...;
 //        COMMIT;
 //      FOR UPDATE locks the row until COMMIT/ROLLBACK, so the check and the
-//      write can't be interleaved with another request's.
+//      write can't be interleaved with another request's. (Not used here.)
 //
-//  (c) UNIQUE CONSTRAINT as a safety net (works with either of the above)
-//      If orders.seat_id is UNIQUE, a second INSERT for the same seat fails
-//      with Postgres error code '23505' (unique_violation). Catch it and
-//      answer 409. This guarantees "no double sale" even if someone later
-//      writes buggy application code. Defence in depth: use it too.
+//  (c) UNIQUE constraint as a safety net (used here, together with (a))
+//      orders.seat_id is UNIQUE, so a second INSERT for the same seat fails with
+//      Postgres error code '23505' (unique_violation), which is answered with
+//      409. This guarantees "no double sale" even if the application code is
+//      later changed by mistake (defence in depth).
 //
-// WHAT IS A TRANSACTION? A group of statements that either ALL succeed
-// (COMMIT) or ALL are undone (ROLLBACK). Creating the order and flipping the
-// seat's status must be one transaction: a crash between them would otherwise
-// leave a paid seat that's still "free", or a "reserved" seat with no order.
-// Use `const client = await pool.connect()` (see src/db.ts), run BEGIN/COMMIT
-// on that same client, and always `client.release()` in a finally block.
+// Transaction: a group of statements that either all succeed (COMMIT) or are
+// all undone (ROLLBACK). Flipping the seat's status and creating the order are
+// one transaction, so a crash between them can never leave a reserved seat
+// without an order, or an order for a seat that is still free. The transaction
+// needs one dedicated connection (`pool.connect()`, see src/db.js), which must
+// always be released in a finally block.
 //
-// -----------------------------------------------------------------------------
-// SUGGESTED PATH (this is how you learn it, and it feeds the README demo)
-// -----------------------------------------------------------------------------
-//  1. First write the NAIVE version (SELECT then UPDATE/INSERT, no unique
-//     constraint, no locking). Make it "work" for a single request.
-//  2. Do step 5 (scripts/race.ts) and watch it double-sell. SAVE that output:
-//     "before" evidence is gold in the README.
-//  3. Replace it with the safe version using (a) and/or (b), plus (c) in the
-//     schema. Re-run the race and save the "after" output.
-//
-// OTHER DETAILS
+// Other details
 //  - price_cents on the order is copied from the seat (price at time of sale).
-//  - Inside the transaction, validate customer exists (or let the foreign key
-//    fail with code '23503' and map it to 404).
-//  - Return 409 for "taken", NOT 500: a lost race is a normal outcome.
+//  - A missing customer fails the foreign key (error '23503') and is mapped to
+//    404; the rollback also undoes the seat update.
+//  - A lost race returns 409, not 500: it is a normal outcome.
 // =============================================================================
 import type { FastifyInstance } from "fastify";
 import { pool } from "../db.js";

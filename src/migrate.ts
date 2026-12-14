@@ -1,11 +1,10 @@
-// PROVIDED FILE - you don't need to edit this.
+// Minimal migration runner.
 //
 // A "migration" is a .sql file that changes the schema. Files in /migrations
 // run in filename order, each exactly once; applied names are remembered in a
 // table called schema_migrations. Run it with: npm run migrate
 //
-// While you are still designing the schema (step 1) you will edit
-// migrations/001_schema.sql repeatedly. Since it only runs once, use
+// Since each file only runs once, editing an already-applied migration needs
 // `npm run db:reset` to wipe the database and re-apply everything.
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";

@@ -1,4 +1,4 @@
-// Checks for STEP 3. Run: npm run test:step3
+// Free-seats endpoint checks. Run: npm test
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { pool } from "../src/db.js";
@@ -20,7 +20,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe("step 3: list free seats", () => {
+describe("list free seats", () => {
   it("returns only free seats of that event", async () => {
     const res = await app.inject({ method: "GET", url: `/events/${eventId}/seats/free` });
     expect(res.statusCode).toBe(200);

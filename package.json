@@ -13,11 +13,7 @@
     "start": "tsx src/server.ts",
     "race": "tsx scripts/race.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:step1": "vitest run tests/step1",
-    "test:step2": "vitest run tests/step2",
-    "test:step3": "vitest run tests/step3",
-    "test:step4": "vitest run tests/step4"
+    "test": "vitest run"
   },
   "dependencies": {
     "fastify": "^5.0.0",

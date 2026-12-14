@@ -1,52 +1,38 @@
-# Ticket Sales Service - guided exercise
+# Ticket Sales Service
 
-Backend data-modeling exercise (brief B): model **events, seats and orders**, seed
-**10,000+ seats**, and build two endpoints:
+A small backend for selling tickets: events, seats and orders in PostgreSQL, with
+10,000+ seeded seats and two endpoints:
 
 1. list the free seats of an event (fast: < 200 ms);
-2. reserve a specific seat so that **two concurrent requests can never both succeed**.
-
-This repo is a **guided exercise**. Every file you must write contains a comment block
-at the top with instructions and an explanation of the concepts. Do the steps in
-order; each has a command that tells you when you're done.
+2. reserve a specific seat, so that **two concurrent requests can never both succeed**.
 
 ## Stack
 
 TypeScript (Node 22) · Fastify · PostgreSQL 16 (Docker) · `pg` · Vitest
 
-## Step 0 - Setup
+## Getting started
 
 ```bash
-# Install Docker Desktop first: https://www.docker.com/products/docker-desktop (or: brew install --cask docker)
+# Docker Desktop is required: https://www.docker.com/products/docker-desktop (or: brew install --cask docker)
 npm install
-npm run db:up        # starts Postgres in a container on port 5432
-npm run typecheck    # should pass
+npm run db:up        # starts Postgres in a container on port 5433
+npm run db:reset     # wipes the database and applies the migrations
+npm run seed         # 12,000 seats, 6 events, 3 customers
+npm run start        # API on http://localhost:3000
 ```
 
-## The steps
-
-| # | Goal | File to edit | Done when |
-|---|------|--------------|-----------|
-| 1 | Design the schema (tables, keys, types, constraints) | `migrations/001_schema.sql` | `npm run db:reset && npm run test:step1` |
-| 2 | Seed 10k+ seats across several events | `src/seed.ts` | `npm run seed && npm run test:step2` |
-| 3 | Endpoint: list free seats (+ index) | `src/routes/freeSeats.ts` | `npm run test:step3` |
-| 4 | Endpoint: reserve a seat via `POST /orders`, race-safe | `src/routes/reserve.ts` | `npm run test:step4` |
-| 5 | Script that demonstrates the race | `scripts/race.ts` | `npm run dev` + `npm run race` |
-| 6 | Document the demo below | `README.md` | commands + real output pasted |
-
-Files marked `PROVIDED` (`src/db.ts`, `src/migrate.ts`, `src/app.ts`, ...) need no changes.
-
 Useful commands: `npm run db:reset` (wipe + migrate; re-seed after it), `npm run dev`
-(start server on :3000), `npm test` (everything), `docker compose exec db psql -U tickets`
-(SQL shell for `EXPLAIN ANALYZE`).
+(start the server with reload on :3000), `npm test` (all tests), `npm run race`
+(concurrency demo, see below), `npm run typecheck`, and
+`docker compose exec db psql -U tickets` (SQL shell, e.g. for `EXPLAIN ANALYZE`).
 
-## Reviewer checklist (what you're graded on)
+## Requirements covered
 
 - [x] Three or more related tables with foreign keys: `customers`, `events`, `seats`, `orders` (3 foreign keys, see `migrations/001_schema.sql`)
 - [x] At least 10,000 seeded rows: 12,000 seats (6 events x 8 sections x 10 rows x 25 seats) plus 6 events and 3 customers
 - [x] Listing free seats responds in under 200 ms on that data (about 8-13 ms warm, see below)
 - [x] Two concurrent reservations of one seat cannot both succeed (demonstrated below)
-- [x] README shows how the race was demonstrated, with commands and output
+- [x] The race is demonstrated with commands and output
 
 ## Data model
 
@@ -59,7 +45,7 @@ customers 1 --- * orders * --- 1 seats * --- 1 events
 - `orders.price_cents` is copied from the seat at the time of sale, because the price paid and today's price are different facts.
 - `orders.seat_id` is `UNIQUE`: the database itself refuses a second order for the same seat.
 - Foreign keys: `seats.event_id` is `ON DELETE CASCADE`; `orders.customer_id` and `orders.seat_id` are `ON DELETE RESTRICT`, so money records never vanish.
-- Trade-off: a `seats` row is "this physical seat for this event" (a ticket). A fully normalised model would add a `venues` table and a per-event availability table. For this brief the simpler model is enough.
+- Trade-off: a `seats` row is "this physical seat for this event" (a ticket). A fully normalised model would add a `venues` table and a per-event availability table. For this service the simpler model is enough.
 
 ## API
 
@@ -68,17 +54,9 @@ customers 1 --- * orders * --- 1 seats * --- 1 events
 | `GET /events/:eventId/seats/free` | List the free seats of an event | 200, 400 (bad id), 404 (no event) |
 | `POST /orders` with `{ "seatId", "customerId" }` | Reserve a seat (creates an order) | 201, 400, 404 (seat or customer), 409 (seat taken) |
 
-## Step 6 - Race demonstration
+## Race demonstration
 
-### Setup
-
-```bash
-npm install
-npm run db:up          # Postgres 16 in Docker, on port 5433
-npm run db:reset       # wipe the database and apply the migrations
-npm run seed           # 12,000 seats, 6 events, 3 customers
-npm run start          # API on http://localhost:3000 (leave it running)
-```
+Start the API first (see Getting started) and leave it running.
 
 ### Free-seats speed
 

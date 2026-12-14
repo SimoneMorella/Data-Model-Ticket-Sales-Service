@@ -1,11 +1,11 @@
-// PROVIDED FILE - you don't need to edit this.
+// Shared database connection pool.
 //
 // A "pool" is a set of reusable database connections. Opening a connection is
 // slow, so the app keeps several open and lends them out per query.
-// This matters for the race exercise: two requests running at the same time
-// use TWO different connections, which is exactly how a double sale happens.
+// This matters for concurrency: two requests running at the same time use two
+// different connections, which is exactly how a double sale could happen.
 //
-// Tip: pool.query(sql, params) runs one statement. For several statements that
+// pool.query(sql, params) runs one statement. For several statements that
 // must succeed or fail together (a transaction) use:
 //   const client = await pool.connect();
 //   try { await client.query("BEGIN"); ...; await client.query("COMMIT"); }

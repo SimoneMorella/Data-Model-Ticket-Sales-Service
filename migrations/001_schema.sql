@@ -1,89 +1,57 @@
 -- =============================================================================
--- STEP 1 - DESIGN THE SCHEMA                                    [YOUR TURN]
+-- Schema: customers, events, seats and orders
 -- =============================================================================
--- A schema is the set of tables, columns, types and rules of your database.
--- It is the hardest thing to change later (everything depends on it and the
--- data inside must survive), so this step is where careful thinking pays off.
+-- A schema is the set of tables, columns, types and rules of the database. It is
+-- the hardest part of a service to change later (everything depends on it and
+-- the data inside must survive), so the rules live here, in the database.
 --
--- WHAT YOU MUST PRODUCE
--- Write CREATE TABLE statements below for (at least) these four tables.
--- The tests and later steps rely on the table and column NAMES in bold:
+--   customers : people who buy tickets
+--   events    : a show at a venue, on a date
+--   seats     : one row per seat PER EVENT (the same physical seat at two
+--               events is two rows, each with its own status and price)
+--   orders    : one row per sold seat
 --
---   customers : id, email, name, created_at
---   events    : id, name, venue, starts_at, created_at
---   seats     : id, event_id, section, row_label, seat_number, price_cents, status
---   orders    : id, customer_id, seat_id, event_id (optional), price_cents,
---               status, created_at
+-- Design decisions
 --
--- HOW TO RUN IT
---   npm run db:up        (starts Postgres in Docker)
---   npm run db:reset     (wipes the DB and applies this file - repeat as you edit)
---   npm run test:step1   (checks your schema; tells you what's missing)
+-- 1) Primary keys carry no meaning.
+--    Every table uses `id integer GENERATED ALWAYS AS IDENTITY`. Real-world
+--    values such as an email stay in normal columns (UNIQUE where they must not
+--    repeat), because people change emails and every table pointing at the key
+--    would break.
 --
--- -----------------------------------------------------------------------------
--- RULES FROM THE LESSON, AND HOW TO APPLY EACH ONE
--- -----------------------------------------------------------------------------
--- 1) PRIMARY KEY THAT MEANS NOTHING
---    Every table gets `id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY`.
---    The database hands out 1, 2, 3... Do NOT use email or "seat A-12" as the
---    key: people change emails, and every table pointing at it would break.
---    Keep such real-world values as normal columns (add UNIQUE where they must
---    not repeat, e.g. customers.email).
+-- 2) Foreign keys, with a deliberate ON DELETE for each one.
+--    CASCADE removes the children, RESTRICT refuses while children exist,
+--    SET NULL keeps the children and forgets the parent.
+--      * orders.customer_id -> RESTRICT: money records must never vanish
+--        because a customer was tidied up.
+--      * orders.seat_id     -> RESTRICT: same reason.
+--      * seats.event_id     -> CASCADE: deleting an event removes its seats,
+--        but the delete is refused as a whole while any of those seats has an
+--        order (the RESTRICT above wins).
 --
--- 2) FOREIGN KEYS ARE NOT DECORATION
---    `customer_id integer NOT NULL REFERENCES customers(id)` makes it
---    impossible to store an order for a customer that doesn't exist.
---    Decide ON DELETE deliberately for each one:
---      CASCADE   -> deleting the parent deletes the children
---      RESTRICT  -> refuse to delete the parent while children exist
---      SET NULL  -> keep children, forget the parent (column must be nullable)
---    Think: should deleting a customer erase their orders (money records)?
---    Should deleting an event erase its seats? Pick and justify in a comment.
+-- 3) One fact in one place.
+--    A seat reaches its event through seats.event_id, so orders do not repeat
+--    the event. The deliberate exception is orders.price_cents, a copy of the
+--    seat's price AT THE TIME OF SALE: the price paid and today's price are
+--    different facts.
 --
--- 3) ONE FACT IN ONE PLACE
---    A seat belongs to an event via seats.event_id. The venue/event name lives
---    on events, not repeated on every seat or order.
---    The deliberate exception: orders.price_cents copies the seat's price AT
---    THE TIME OF SALE. Today's price and the price paid are different facts.
+-- 4) Narrow types.
+--    * Money is integer cents, never a float (0.1 + 0.2 != 0.3 in binary
+--      floating point).
+--    * Times are timestamptz, never a timestamp without a time zone.
+--    * Statuses are enums, so the database rejects typos.
 --
--- 4) CHOOSE TYPES NARROWLY
---    * Money: NEVER float. Use integer cents (price_cents integer) or numeric.
---      0.1 + 0.2 != 0.3 in floating point, and the books drift.
---    * Time: ALWAYS `timestamptz` (timestamp WITH time zone), never plain
---      `timestamp`. Default created_at to now().
---    * Status: don't use free-form text. Either a Postgres ENUM
---      (CREATE TYPE seat_status AS ENUM (...)) or text with a CHECK constraint
---      (CHECK (status IN ('free','reserved'))). Then the DB rejects typos.
+-- 5) NOT NULL by default.
+--    Nothing here is legitimately absent, and NULL breaks comparisons
+--    (`status != 'x'` silently skips NULL rows).
 --
--- 5) NULLABLE ONLY WHEN ABSENCE IS LEGITIMATE
---    Default to NOT NULL, with a DEFAULT where sensible (status DEFAULT 'free').
---    NULL breaks comparisons: `status != 'done'` silently skips NULL rows.
+-- 6) A seat cannot be sold twice, and the database enforces it.
+--    orders.seat_id is UNIQUE, so a second order for the same seat is refused
+--    even when two requests run at the same instant. UNIQUE (event_id,
+--    section, row_label, seat_number) stops duplicate seats inside an event.
 --
--- 6) NO REPEATED COLUMN GROUPS
---    Not needed in this brief, but remember it: tag1, tag2, tag3 columns ->
---    a separate table instead.
---
--- -----------------------------------------------------------------------------
--- DESIGN QUESTIONS THAT PREPARE STEP 4 (the race)
--- -----------------------------------------------------------------------------
--- Think now, because the schema is where "a seat can't be sold twice" can be
--- guaranteed best:
---   * A seat has a status (free / reserved). Reserving = flipping it once.
---   * Should one seat be allowed to have two orders? How could the DATABASE
---     itself refuse the second one? (Hint: a UNIQUE constraint on
---     orders.seat_id. A constraint is enforced even when two requests run at
---     the same instant - application code checks are not.)
---   * Make (event_id, section, row_label, seat_number) UNIQUE so the seed can't
---     create duplicate seats.
---
--- -----------------------------------------------------------------------------
--- STEP 3 PREPARATION
--- -----------------------------------------------------------------------------
--- "List free seats for an event" must answer in < 200 ms over 10k+ rows.
--- Look at that query's WHERE clause (event_id and status) and add a CREATE INDEX
--- that serves it. Come back here in step 3 once you've measured with EXPLAIN.
---
--- Write your SQL below this line.
+-- 7) The free-seats query filters on event_id and status, so seats has an index
+--    on exactly those columns (seats_event_status_idx).
 -- =============================================================================
 CREATE TABLE customers (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
