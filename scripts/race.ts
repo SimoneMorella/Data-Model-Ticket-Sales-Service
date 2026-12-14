@@ -39,9 +39,41 @@
 import { pool } from "../src/db.js";
 
 async function main() {
-  // TODO(step 5): implement the race demonstration described above.
-  void pool;
-  throw new Error("Step 5 not implemented yet: see the comments in scripts/race.ts");
+    const baseUrl = process.env.BASE_URL || "http://localhost:3000";
+    const eventId = process.argv[2] || "1";
+    const freeSeatsResponse = await fetch(`${baseUrl}/events/${eventId}/seats/free`);
+    const freeSeatsData = await freeSeatsResponse.json();
+    if (!freeSeatsResponse.ok || !freeSeatsData.seats || freeSeatsData.seats.length === 0) {
+        console.error(`No free seats found for event ${eventId}.`);
+        process.exit(1);
+    }
+    const seatId = freeSeatsData.seats[0].id;
+
+    const N = 20;
+    const requests = Array.from({ length: N }, () =>
+        fetch(`${baseUrl}/orders`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ seatId, customerId: 1 }),
+        })
+    );
+
+    const responses = await Promise.all(requests);
+    const statusCounts: Record<number, number> = {};
+
+    for (const response of responses) {
+        statusCounts[response.status] = (statusCounts[response.status] || 0) + 1;
+    }
+
+    const dbResult = await pool.query("SELECT count(*) FROM orders WHERE seat_id = $1", [seatId]);
+    const ordersInDb = parseInt(dbResult.rows[0].count, 10);
+
+    console.log(`seat ${seatId}: ${N} parallel requests ->`, statusCounts);
+    console.log(`orders in DB for seat ${seatId}: ${ordersInDb}   =>`, ordersInDb === 1 ? "PASS" : "FAIL");
+
+    if (ordersInDb !== 1) {
+        process.exitCode = 1;
+    }
 }
 
 main()
