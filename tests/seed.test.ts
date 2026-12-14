@@ -1,10 +1,10 @@
-// Checks for STEP 2. Run: npm run test:step2
+// Seed checks. Run: npm test
 import { afterAll, describe, expect, it } from "vitest";
 import { pool } from "../src/db.js";
 
 afterAll(() => pool.end());
 
-describe("step 2: seed", () => {
+describe("seed", () => {
   it("has at least 10,000 seats", async () => {
     const { rows } = await pool.query("SELECT count(*)::int AS n FROM seats");
     expect(rows[0].n, "run npm run seed").toBeGreaterThanOrEqual(10_000);

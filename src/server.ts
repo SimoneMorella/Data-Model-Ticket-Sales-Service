@@ -1,4 +1,4 @@
-// PROVIDED FILE - starts the server on port 3000 (npm run dev).
+// Starts the server on port 3000 (npm run dev).
 import { buildApp } from "./app.js";
 
 const port = Number(process.env.PORT ?? 3000);

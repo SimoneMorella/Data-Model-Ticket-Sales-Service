@@ -1,40 +1,32 @@
 // =============================================================================
-// STEP 5 - DEMONSTRATE THE RACE                                  [YOUR TURN]
-// =============================================================================
-// "Two concurrent reservations cannot both succeed" must be SHOWN, not claimed.
-// This script is your proof. Its output goes into the README (step 6).
+// Race demonstration: proves that concurrent reservations of one seat cannot
+// both succeed.
 //
-// RUN (server must be running in another terminal: npm run dev):
-//   npm run race
+// Run (the server must be running in another terminal: npm run dev):
+//   npm run race              # event 1
+//   npm run race -- 3         # event 3
+//   BASE_URL=http://localhost:4000 npm run race
 //
-// WHAT THE SCRIPT MUST DO
-//  1. Find a free seat: GET /events/1/seats/free and take seats[0].id
-//     (use the built-in global `fetch`, available in Node 22).
-//  2. Fire N requests (e.g. 20) AT THE SAME TIME to
-//     POST /orders with { seatId: <seatId>, customerId: 1 }.
-//     "At the same time" means starting them all BEFORE awaiting any:
-//         const requests = Array.from({ length: N }, () => fetch(...));
-//         const responses = await Promise.all(requests);
-//     (If you `await` inside a for-loop they run one after another and there is
-//     no race at all - the classic mistake.)
-//  3. Count the status codes: how many 201 vs 409 vs anything else.
-//  4. Ask the DATABASE, not the API, how many orders exist for that seat
-//     (SELECT count(*) FROM orders WHERE seat_id = $1, using pool from ../src/db.js).
-//     This is the real verdict; API answers can lie, rows can't.
-//  5. Print a clear summary, e.g.
-//        seat 123: 20 parallel requests -> 1x 201, 19x 409
+// What it does
+//  1. Finds a free seat: GET /events/:eventId/seats/free, takes the first one.
+//  2. Fires 20 POST /orders for that seat at the same time. "At the same time"
+//     means starting every request before awaiting any of them
+//     (`Promise.all`); awaiting inside a loop would run them one after another
+//     and there would be no race at all.
+//  3. Counts the status codes (201 vs 409 vs anything else).
+//  4. Asks the DATABASE, not the API, how many orders exist for that seat. That
+//     is the real verdict: API answers can lie, rows can't.
+//  5. Prints a summary and sets process.exitCode = 1 unless exactly one order
+//     exists:
+//        seat 123: 20 parallel requests -> { '201': 1, '409': 19 }
 //        orders in DB for seat 123: 1   => PASS
-//     and set process.exitCode = 1 if more than one order exists.
 //
-// OPTIONAL: accept the base URL / event id from argv so the script is reusable.
-//
-// ALSO USEFUL FOR THE README: a pure-shell version using curl, e.g.
+// The same race can be run with plain curl (the trailing & starts both at once):
 //   curl -s -X POST localhost:3000/orders \
 //        -H 'content-type: application/json' -d '{"seatId":42,"customerId":1}' &
 //   curl -s -X POST localhost:3000/orders \
 //        -H 'content-type: application/json' -d '{"seatId":42,"customerId":1}' &
 //   wait
-// (the trailing & runs both in the background so they start together).
 // =============================================================================
 import { pool } from "../src/db.js";
 

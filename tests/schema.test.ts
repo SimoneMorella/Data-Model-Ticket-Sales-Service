@@ -1,5 +1,5 @@
-// Checks for STEP 1. Run: npm run test:step1
-// Failure messages explain what to fix. Read them - they are part of the lesson.
+// Schema checks. Run: npm test
+// Failure messages say what is missing or wrong.
 import { afterAll, describe, expect, it } from "vitest";
 import { pool } from "../src/db.js";
 
@@ -9,7 +9,7 @@ const USER_TABLES = `
   SELECT table_name FROM information_schema.tables
   WHERE table_schema = 'public' AND table_name <> 'schema_migrations'`;
 
-describe("step 1: schema", () => {
+describe("schema", () => {
   it("has the four tables (customers, events, seats, orders)", async () => {
     const { rows } = await pool.query(USER_TABLES);
     const names = rows.map((r) => r.table_name);
@@ -44,7 +44,7 @@ describe("step 1: schema", () => {
     expect(rows, "use integer cents/numeric for money and timestamptz for time").toEqual([]);
   });
 
-  it("has the columns the later steps need", async () => {
+  it("has the columns the endpoints need", async () => {
     const need: Record<string, string[]> = {
       customers: ["id", "email", "name", "created_at"],
       events: ["id", "name", "venue", "starts_at", "created_at"],
@@ -79,6 +79,6 @@ describe("step 1: schema", () => {
        JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
        WHERE c.relname = 'orders' AND i.indisunique AND i.indnatts = 1 AND a.attname = 'seat_id'`,
     );
-    expect(rows[0].n, "add UNIQUE on orders.seat_id (see step 4, option c)").toBeGreaterThan(0);
+    expect(rows[0].n, "add UNIQUE on orders.seat_id: it guards against double sales").toBeGreaterThan(0);
   });
 });

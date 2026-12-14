@@ -1,4 +1,4 @@
-// PROVIDED FILE - wipes ALL tables so you can re-run migrations from scratch.
+// Wipes ALL tables so the migrations can be re-run from scratch.
 // Run via: npm run db:reset  (development only!)
 import { pool } from "./db.js";
 

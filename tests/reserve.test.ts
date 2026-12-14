@@ -1,4 +1,4 @@
-// Checks for STEP 4. Run: npm run test:step4
+// Reservation checks, including concurrent requests for one seat. Run: npm test
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { pool } from "../src/db.js";
@@ -33,7 +33,7 @@ const reserve = (seatId: number) =>
     payload: { seatId, customerId },
   });
 
-describe("step 4: reserve", () => {
+describe("reserve", () => {
   it("reserves a free seat once, then answers 409", async () => {
     const seatId = await freeSeatId();
     expect((await reserve(seatId)).statusCode).toBe(201);
